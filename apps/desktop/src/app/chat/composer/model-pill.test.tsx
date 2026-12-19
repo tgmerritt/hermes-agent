@@ -181,24 +181,39 @@ describe('ModelPill per-surface model label', () => {
   })
 })
 
-// #49340: long model names ("DeepSeek V4 Flash · Med") were truncated with a
-// finite `max-w-*` cap even when the composer row had room to spare. The pill
-// now sizes to its content and only gives width back (shrink + min-w-0) under
-// real space pressure, so the label never clips unless the row is actually
-// out of room.
 describe('ModelPill width', () => {
-  it('imposes no finite width cap on the label', () => {
-    setCurrentModel('deepseek/deepseek-v4-flash')
+  it('caps only labels over 32 characters and preserves the full name in the tooltip', () => {
+    const longModel = 'a'.repeat(33)
+    const atLimit = 'a'.repeat(32)
+    setCurrentModel(longModel)
     $activeSessionId.set(null)
 
-    render(<ModelPill disabled={false} model={modelState({ model: 'deepseek/deepseek-v4-flash' })} />)
+    const { unmount } = render(
+      <ModelPill disabled={false} model={modelState({ model: longModel, modelMenuContent: <div /> })} />
+    )
 
-    const pill = screen.getByRole('button')
-    expect(pill.className).not.toMatch(/\bmax-w-/)
-    // The squeeze path (collapse stages) still has to work: the pill must keep
-    // yielding width, not overflow the composer row.
-    expect(pill.className).toMatch(/\bmin-w-0\b/)
-    expect(pill.className).toMatch(/\bshrink\b/)
+    const pill = screen.getByTestId('model-pill')
+    const label = pill.querySelector('.portal-composer-model-name')
+    expect(label?.className).toContain('max-w-[32ch]')
+    expect(label?.className).toContain('min-w-0')
+    expect(pill.getAttribute('aria-label')).toContain(longModel)
+    unmount()
+
+    setCurrentModel(atLimit)
+    render(<ModelPill disabled={false} model={modelState({ model: atLimit })} />)
+
+    const atLimitLabel = screen.getByTestId('model-pill').querySelector('.portal-composer-model-name')
+    expect(atLimitLabel?.className).not.toContain('max-w-[32ch]')
+  })
+
+  it('keeps the full name available when the live menu is unavailable', () => {
+    const longModel = 'a'.repeat(33)
+    setCurrentModel(longModel)
+    $activeSessionId.set(null)
+
+    render(<ModelPill disabled={false} model={modelState({ model: longModel })} />)
+
+    expect(screen.getByTestId('model-pill').getAttribute('aria-label')).toContain(longModel)
   })
 })
 

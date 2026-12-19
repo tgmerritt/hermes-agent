@@ -30,9 +30,9 @@ import { usePaneGatedMenu } from './use-pane-gated-menu'
 // `shrink` (not `shrink-0`) with a truncating label: the pill is the one
 // control in the row that can give width back continuously, so it absorbs the
 // squeeze between collapse stages instead of pushing Send past the edge.
-// No `max-w-*` cap: the pill sizes to its label, so a long model name only
-// truncates when the row is genuinely out of room (#49340) — not at an
-// arbitrary 160px.
+// Labels over 32 characters also get a 32ch cap; shorter labels stay
+// content-sized, and the full name remains in the tooltip.
+const MODEL_PILL_LABEL_MAX_CHARS = 32
 const UNKNOWN_TIER = atom('')
 
 const PILL = cn(
@@ -180,15 +180,17 @@ export function ModelPill({
 
   const baseTitle = currentProvider
     ? copy.modelTitle(providerDisplayName(currentProvider), currentModel || copy.modelNone)
-    : copy.switchModel
+    : `${copy.switchModel}: ${currentModel || copy.modelNone}`
 
   const title = pinnedOverride ? `${baseTitle} — ${copy.modelPinned}` : baseTitle
+  const openPickerLabel = pinnedOverride ? `${copy.openModelPicker} — ${copy.modelPinned}` : copy.openModelPicker
+  const fallbackTitle = `${openPickerLabel}: ${baseTitle}`
 
   if (!model.modelMenuContent) {
     return (
-      <Tip delayDuration={HOVERABLE_TIP_DELAY_MS} hoverable label={pinnedOverride ? `${copy.openModelPicker} — ${copy.modelPinned}` : copy.openModelPicker} side="top">
+      <Tip delayDuration={HOVERABLE_TIP_DELAY_MS} hoverable label={fallbackTitle} side="top">
         <Button
-          aria-label={copy.openModelPicker}
+          aria-label={fallbackTitle}
           className={pillClass}
           data-caret-hidden={hideCaret ? 'true' : undefined}
           data-testid="model-pill"
@@ -298,19 +300,22 @@ function ModelPillLabel({
 
   // A `…-900k` pick is the base model with the larger window: name the base, chip the window (the picker's chip).
   const shownModel = contextPickBase(currentModel) ?? currentModel
+  const labelText =
+    pillLabel ??
+    formatModelPillLabel(shownModel, {
+      fastMode,
+      requireCapabilities: !runtimeId,
+      serviceTier,
+      supportsFast: model.supportsFast,
+      supportsUltrafast: model.supportsUltrafast
+    })
+  const constrainLabel = labelText.length > MODEL_PILL_LABEL_MAX_CHARS
 
   return (
     <>
       {currentModel.trim() ? (
-        <span className="portal-composer-model-name truncate">
-          {pillLabel ??
-            formatModelPillLabel(shownModel, {
-              fastMode,
-              requireCapabilities: !runtimeId,
-              serviceTier,
-              supportsFast: model.supportsFast,
-              supportsUltrafast: model.supportsUltrafast
-            })}
+        <span className={cn('portal-composer-model-name min-w-0 truncate', constrainLabel && 'max-w-[32ch]')}>
+          {labelText}
         </span>
       ) : (
         <GlyphSpinner className="opacity-50" spinner="braille" />
